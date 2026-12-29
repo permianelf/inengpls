@@ -1153,6 +1153,40 @@ body.session-on ~ .toast { bottom: 24px; }
 .more-opt .mo-text b { display: block; font-size: 15.5px; font-weight: 800; color: var(--ink); line-height: 1.25; }
 .more-opt .mo-text small { display: block; font-size: 12.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
 
+/* Exercise picture is clearly bigger than icon buttons (e.g. the 98px audio button) */
+.qprompt .qpic img { width: 150px; height: 150px; border-radius: 24px; }
+@media (max-width: 640px) {
+  .qprompt .qpic img { width: 128px; height: 128px; border-radius: 20px; }
+}
+
+/* ---- Custom words: add-word modal & "Мои темы" ---- */
+.add-word-body { display: flex; flex-direction: column; gap: 12px; }
+.aw-input { width: 100%; height: 44px; border-radius: 13px; border: 1.5px solid var(--line); background: #fff; padding: 0 12px; font-size: 14.5px; font-weight: 500; color: var(--ink); outline: none; -webkit-appearance: none; appearance: none; }
+.aw-input:focus { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(0, 149, 158, .14); }
+.aw-new-theme { margin-top: 8px; }
+.aw-img-row { display: flex; align-items: flex-start; gap: 12px; }
+.aw-img-box { width: 84px; height: 84px; border-radius: 16px; border: 1.5px dashed var(--line); background: var(--surface-2); flex: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.aw-img-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.aw-img-empty { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.25; padding: 0 6px; }
+.aw-img-actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.aw-hint { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+.themes-card { margin-bottom: 16px; }
+.themes-card .card-head { align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.theme-list { display: flex; flex-direction: column; gap: 8px; }
+.theme-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1.5px solid var(--line-2); border-radius: 14px; background: var(--surface-2); }
+.theme-ico { width: 34px; height: 34px; border-radius: 11px; background: #fff; border: 1px solid var(--line-2); display: inline-flex; align-items: center; justify-content: center; font-size: 17px; flex: none; }
+.theme-main { flex: 1; min-width: 0; }
+.theme-main b { display: block; font-size: 14.5px; font-weight: 800; overflow-wrap: anywhere; }
+.theme-main small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+.theme-row .btn { flex: none; }
+.wtag-theme { background: var(--primary-soft); color: var(--primary-dark); }
+.wdetail-acts { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 420px) {
+  .theme-row { flex-wrap: wrap; }
+  .theme-row .btn { width: 100%; }
+  .aw-img-row { flex-direction: column; }
+}
+
 </style>
 </head>
 <body>
@@ -1360,8 +1394,8 @@ const TOPIC_BY_N = {};
 TOPICS.forEach(t => { TOPIC_BY_N[t.n] = t; });
 const SOUND_OK = (typeof window !== 'undefined' && 'speechSynthesis' in window);
 
-const CARDS = RAW.cards.map((raw, idx) => {
-  const t = raw.t, r = raw.r;
+function makeRuntimeCard(raw, idx) {
+  const t = String(raw.t || '').trim(), r = String(raw.r || '').trim();
   const tv = variantsEn(t);
   const rv = variantsRu(r);
   const dg = r.match(/\((\d+)(?:-\u0439)?\)/);
@@ -1393,11 +1427,20 @@ const CARDS = RAW.cards.map((raw, idx) => {
     fillable: !!(ex && ex.b), canListen: canListen, say: say,
     img: raw.g || '', cat: raw.c || ''
   };
-});
+}
+const BASE_CARDS = RAW.cards.map((raw, idx) => makeRuntimeCard(raw, idx));
+const BUILTIN_IDS = new Set(BASE_CARDS.map(c => c.i));
+const CARDS = BASE_CARDS.slice();
 const CARD_BY_ID = {};
 const TOPIC_CARDS = {};
 TOPICS.forEach(t => { TOPIC_CARDS[t.n] = []; });
-CARDS.forEach(c => { CARD_BY_ID[c.i] = c; TOPIC_CARDS[c.u].push(c); });
+function rebuildCardIndexes() {
+  Object.keys(CARD_BY_ID).forEach(k => { delete CARD_BY_ID[k]; });
+  TOPICS.forEach(t => { TOPIC_CARDS[t.n] = []; });
+  CARDS.forEach(c => { CARD_BY_ID[c.i] = c; if (TOPIC_CARDS[c.u]) TOPIC_CARDS[c.u].push(c); });
+  TOPICS.forEach(t => { t.count = TOPIC_CARDS[t.n].length; });
+}
+rebuildCardIndexes();
 /* semantic categories (used by the "Сортировка" game) */
 const CATS = RAW.cats || [];
 const CAT_BY_ID = {}, CAT_WORDS = {};
@@ -1471,7 +1514,7 @@ function defaultState() {
   return {
     v: APP_VERSION, onboarded: false,
     settings: { units: [1], goal: 20, newPerDay: 10, sound: true, sfx: true, autoNext: false },
-    cards: {}, fav: {}, days: {}, bestStreak: 0, matchBest: {}, xp: 0, trainings: 0, perfect: 0, doneOffered: {}
+    cards: {}, fav: {}, days: {}, bestStreak: 0, matchBest: {}, xp: 0, trainings: 0, perfect: 0, doneOffered: {}, themes: [], customCards: []
   };
 }
 function mergeState(p) {
@@ -1490,10 +1533,35 @@ function mergeState(p) {
     d.settings.sfx = d.settings.sfx !== false;
     d.settings.autoNext = ps.autoNext === true;
   }
+  /* user themes and custom words (live in backup/localStorage like all progress) */
+  if (Array.isArray(p.themes)) {
+    p.themes.forEach(th => {
+      if (!th || typeof th !== 'object') return;
+      const id = String(th.id || '').trim().slice(0, 48);
+      const name = String(th.name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      if (!/^t-[a-z0-9]{3,20}$/.test(id) || !name) return;
+      if (d.themes.some(x => x.id === id || x.name.toLowerCase() === name.toLowerCase())) return;
+      d.themes.push({ id: id, name: name });
+    });
+  }
+  const customIds = new Set();
+  if (Array.isArray(p.customCards)) {
+    p.customCards.forEach(c => {
+      if (!c || typeof c !== 'object') return;
+      const id = String(c.i || '').trim(); const u = +c.u;
+      const t = String(c.t || '').trim().slice(0, 140); const r = String(c.r || '').trim().slice(0, 180);
+      if (!/^x-[a-z0-9]{4,24}$/.test(id) || !TOPIC_BY_N[u] || !t || !r || BUILTIN_IDS.has(id) || customIds.has(id)) return;
+      let img = '';
+      if (typeof c.img === 'string' && c.img.indexOf('data:image/') === 0 && c.img.length <= 2500000) img = c.img;
+      const theme = (typeof c.theme === 'string' && d.themes.some(th => th.id === c.theme)) ? c.theme : '';
+      d.customCards.push({ i: id, u: u, t: t, r: r, img: img, theme: theme, k: c.k === 'p' ? 'p' : 'w', ts: +c.ts || 0 });
+      customIds.add(id);
+    });
+  }
   if (p.cards && typeof p.cards === 'object') {
     Object.keys(p.cards).forEach(k => {
       const cs = p.cards[k];
-      if (cs && typeof cs === 'object' && CARD_BY_ID[k]) {
+      if (cs && typeof cs === 'object' && (BUILTIN_IDS.has(k) || customIds.has(k))) {
         d.cards[k] = {
           s: Math.max(0, Math.min(8, +cs.s || 0)), d: +cs.d || 0, l: +cs.l || 0, r: +cs.r || 0,
           ok: +cs.ok || 0, w: +cs.w || 0, last: +cs.last || 0, f: +cs.f || 0
@@ -1501,7 +1569,7 @@ function mergeState(p) {
       }
     });
   }
-  if (p.fav && typeof p.fav === 'object') Object.keys(p.fav).forEach(k => { if (CARD_BY_ID[k]) d.fav[k] = 1; });
+  if (p.fav && typeof p.fav === 'object') Object.keys(p.fav).forEach(k => { if (BUILTIN_IDS.has(k) || customIds.has(k)) d.fav[k] = 1; });
   /* Legacy backups (from the "lessons" era) keep their counters as training progress. */
   let legacyTrainings = 0, legacyPerfect = 0;
   if (p.lessons && typeof p.lessons === 'object') {
@@ -1541,8 +1609,22 @@ function loadState() {
 }
 let S = loadState();
 function save() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { storageBroken = true; }
+  try { localStorage.setItem(LS_KEY, JSON.stringify(S)); return true; } catch (e) { storageBroken = true; return false; }
 }
+/* Rebuild runtime cards from built-in cards + user's custom words (after load / add / import / reset). */
+function applyCustomCards() {
+  CARDS.length = 0;
+  BASE_CARDS.forEach(c => CARDS.push(c));
+  const list = (S && Array.isArray(S.customCards)) ? S.customCards : [];
+  list.forEach((raw, k) => {
+    const rc = makeRuntimeCard({ i: raw.i, u: raw.u, l: 0, t: raw.t, r: raw.r, s: 'Свои слова', k: raw.k || 'w', g: raw.img || '' }, BASE_CARDS.length + k);
+    rc.custom = true;
+    rc.theme = raw.theme || '';
+    CARDS.push(rc);
+  });
+  rebuildCardIndexes();
+}
+applyCustomCards();
 
 /* ---------------- 6. SRS + daily statistics ---------------- */
 function getDay(create) {
@@ -1888,7 +1970,7 @@ function kindOf(card) {
 /* expose for debugging */
 window.IEP = {
   get state() { return S; }, cards: CARDS, topics: TOPICS,
-  reload: function () { S = loadState(); }
+  reload: function () { S = loadState(); applyCustomCards(); }
 };
 
 /* ============================================================
@@ -1914,6 +1996,7 @@ let wordsState = { q: '', unit: 'all', status: 'all', sort: 'unit', limit: 60 };
 let pendingOpenWord = null;
 let collapsedTopics = new Set();
 let modalDraft = null;
+let addWordImage = '';
 
 let toastTimer = null, speakTimer = null, autoTimer = null, autoToken = 0, countdownId = null, countdown = null;
 
@@ -1946,6 +2029,15 @@ function unitsLabel(units) {
   if (!us.length) return 'Все слова';
   if (us.length === 1) { const T = TOPIC_BY_N[us[0]]; return T ? T.n + ' · ' + T.en : 'Все слова'; }
   return us.length + ' ' + plural(us.length, ['раздел', 'раздела', 'разделов']) + ' (' + us.join(', ') + ')';
+}
+/* User themes: optional groups of custom words; a theme can be trained on its own. */
+function themeById(id) { return (S.themes || []).find(t => t.id === id) || null; }
+function themeName(id) { if (id === '__all__') return 'Все темы'; const t = themeById(id); return t ? t.name : ''; }
+function themePool(themeId) { return themeId === '__all__' ? CARDS.filter(c => !!c.theme) : CARDS.filter(c => c.theme === themeId); }
+function trainingPoolForCfg(cfg) { return (cfg && cfg.themeId) ? themePool(cfg.themeId) : trainingPool(cfgUnits(cfg)); }
+function cfgLabel(cfg) {
+  if (cfg && cfg.themeId) return 'Тема «' + themeName(cfg.themeId) + '»';
+  return unitsLabel(cfgUnits(cfg));
 }
 function exHtml(c) {
   if (!c.ex) return '';
@@ -2245,15 +2337,33 @@ function pickSecondFormat(c, first) {
   for (const f of order) if (f !== first && formatPossible(c, f)) return f;
   return 'c-re';
 }
+function pickMixNext(c, cursor, skip) {
+  const cycle = ['c-re', 't-en', 'l-er', 'speak', 'fill', 'guess'];
+  for (let k = 0; k < cycle.length; k++) {
+    const idx = (cursor + k) % cycle.length; const f = cycle[idx];
+    if (f === skip) continue;
+    if (formatPossible(c, f)) return { f: f, next: (idx + 1) % cycle.length };
+  }
+  return { f: 'c-re', next: cursor };
+}
 function buildTrainingItems(cards, mode) {
   const doubles = [], singles = [];
+  let mixCur = 0;
   cards.forEach(c => {
-    if (stageOf(c) === 0) {
+    if (mode === 'mix') {
+      if (stageOf(c) === 0) {
+        const pick = pickMixNext(c, mixCur, 'c-re'); mixCur = pick.next;
+        doubles.push({ c: c, e1: { card: c, fmt: 'c-re', kind: 'new', ask: 'expose' }, e2: { card: c, fmt: pick.f, kind: 'new', ask: 'consolidate' } });
+      } else {
+        const pick = pickMixNext(c, mixCur, null); mixCur = pick.next;
+        singles.push({ card: c, fmt: pick.f, kind: kindOf(c), ask: 'single' });
+      }
+    } else if (stageOf(c) === 0) {
       const f1 = newWordFirstFormat(c, mode);
       const f2 = pickSecondFormat(c, f1);
       doubles.push({ c: c, e1: { card: c, fmt: f1, kind: 'new', ask: 'expose' }, e2: { card: c, fmt: f2, kind: 'new', ask: 'consolidate' } });
     } else {
-      const fmt = mode === 'mix' ? pickReviewFormat(c, { self: true, typing: true }) : compatFormat(c, mode === 'spell' ? 't-en' : mode);
+      const fmt = compatFormat(c, mode === 'spell' ? 't-en' : mode);
       singles.push({ card: c, fmt: fmt, kind: kindOf(c), ask: 'single' });
     }
   });
@@ -2271,21 +2381,32 @@ function buildTrainingItems(cards, mode) {
   while (ri < rest.length) out.push(rest[ri++]);
   return out;
 }
+function startMixMosaic(cfg) {
+  const units = cfgUnits(cfg); const themeId = cfg.themeId || null;
+  matchUsedKey = null; matchPoolLen = 0; matchCursor = 0;
+  return startMatchSession({ units: units, themeId: themeId, mode: 'match', preset: cfg.preset, mixStage: true, next: { units: units, themeId: themeId, mode: 'mix', preset: cfg.preset, skipMosaic: true } });
+}
 function startTraining(cfg) {
   if (cfg.mode === 'match') return startMatchSession(cfg);
   if (cfg.mode === 'sort') return startSortSession(cfg);
+  if (cfg.mode === 'mix' && !cfg.skipMosaic) {
+    const units = cfgUnits(cfg); const themeId = cfg.themeId || null;
+    const pool = matchOrderedPool({ units: units, themeId: themeId, preset: cfg.preset });
+    if (pool.length >= 4) return startMixMosaic(cfg);
+    return startTraining({ units: units, themeId: themeId, mode: 'mix', preset: cfg.preset, skipMosaic: true });
+  }
   if (cfg.mode === 'l-er' && !S.settings.sound) { toast('Озвучка выключена в настройках — включи её, чтобы тренировать «На слух».'); return false; }
-  const units = cfgUnits(cfg);
-  const pool = trainingPool(units);
-  const cards = selectTrainingCards(units, cfg.mode, cfg.preset);
+  const units = cfgUnits(cfg); const themeId = cfg.themeId || null;
+  const pool = trainingPoolForCfg(cfg);
+  const cards = selectFromPool(pool, cfg.mode, cfg.preset);
   if (!cards.length) { toast(emptyHint(cfg)); return false; }
   const p = newPlayerShell();
-  p.cfg = { units: units.slice(), mode: cfg.mode, preset: cfg.preset };
+  p.cfg = { units: units.slice(), themeId: themeId, mode: cfg.mode, preset: cfg.preset };
   p.scopePool = pool;
   p.newIds = cards.filter(c => stageOf(c) === 0).map(c => c.i);
   p.items = buildTrainingItems(cards, cfg.mode);
   p.totalPlanned = p.items.length;
-  trainState = { units: units.slice(), mode: cfg.mode, preset: cfg.preset };
+  trainState = { units: units.slice(), themeId: themeId, mode: cfg.mode, preset: cfg.preset };
   stopMatchTimer();
   player = p; playerSummary = null; test = null; testResult = null; testSetupOpen = false; match = null; sort = null; stopSortTimer();
   resetSessionTimers();
@@ -2509,7 +2630,8 @@ function promptBlock(q, o) {
     const sec = fmt === 'speak' ? 5 : 10;
     timer = '<div class="timer-row" aria-label="Осталось ' + sec + ' секунд"><span class="timer-ico">⏱</span><span class="timer-num" id="plTimer">' + sec + '</span><span class="timer-sec">сек</span></div>';
   }
-  const pronNote = fmt === 'speak' ? '<div class="pron-note"><span aria-hidden="true">🔊</span><span><b>Произношение сгенерировано</b> — может быть не на 100% точным.</span></div>' : '';
+  const showPronNote = fmt === 'speak' || fmt === 'l-er' || (fmt === 'guess' && o.cur && o.cur.state !== 'question');
+  const pronNote = showPronNote ? '<div class="pron-note"><span aria-hidden="true">🔊</span><span><b>Произношение сгенерировано</b> — может быть не на 100% точным.</span></div>' : '';
   return '<div class="qprompt"><div class="qlabel">' + label + '</div>' + pic + inner + timer + pronNote + '</div>';
 }
 function revealHtml(cur) {
@@ -2697,7 +2819,7 @@ function startMatchTimer() {
   matchTimerId = setInterval(() => { const el = $('#matchTimer'); if (el && match) el.textContent = mmss(matchElapsed()); }, 250);
 }
 function matchOrderedPool(cfg) {
-  const pool = trainingPool(cfgUnits(cfg));
+  const pool = trainingPoolForCfg(cfg);
   const seenC = c => stageOf(c) > 0;
   const dueList = pool.filter(c => seenC(c) && isDueToday(c)).sort((a, b) => (S.cards[a.i].d - S.cards[b.i].d) || (S.cards[a.i].s - S.cards[b.i].s) || (a.u - b.u) || (a.idx - b.idx));
   const weak = pool.filter(c => seenC(c) && !isDueToday(c)).sort((a, b) => (S.cards[a.i].s - S.cards[b.i].s) || (S.cards[a.i].d - S.cards[b.i].d) || (a.u - b.u) || (a.idx - b.idx));
@@ -2716,8 +2838,8 @@ function matchOrderedPool(cfg) {
 function startMatchSession(cfg) {
   const full = matchOrderedPool(cfg);
   if (full.length < 4) { toast(cfg.preset === 'review' ? 'Для мозаики нужно хотя бы 4 слова к повтору — выбери «Всё вместе» или «Новые слова».' : 'Для мозаики нужно хотя бы 4 слова — выбери другой раздел или другое наполнение.'); return false; }
-  const mUnits = cfgUnits(cfg);
-  const key = mUnits.join(',') + '|' + cfg.preset;
+  const mUnits = cfgUnits(cfg); const mTheme = cfg.themeId || null;
+  const key = (mTheme || '') + '|' + mUnits.join(',') + '|' + cfg.preset;
   if (matchUsedKey !== key || matchPoolLen !== full.length || matchCursor >= full.length) { matchUsedKey = key; matchPoolLen = full.length; matchCursor = 0; }
   /* One round = one fixed batch of 6 pairs. "Ещё раунд" takes the next words of the unit. */
   let batch = full.slice(matchCursor, matchCursor + 6);
@@ -2739,12 +2861,12 @@ function startMatchSession(cfg) {
     for (let i = 0; i < total; i++) if (rights[i].i === lefts[i].i) { const j = (i + 1) % total; const tmp = rights[i]; rights[i] = rights[j]; rights[j] = tmp; }
   }
   match = {
-    cfg: { units: mUnits.slice(), mode: 'match', preset: cfg.preset }, total: total,
+    cfg: { units: mUnits.slice(), themeId: mTheme, mode: 'match', preset: cfg.preset, mixStage: !!cfg.mixStage, next: cfg.next ? { units: cfgUnits(cfg.next), themeId: cfg.next.themeId || null, mode: cfg.next.mode || 'mix', preset: cfg.next.preset || cfg.preset, skipMosaic: !!cfg.next.skipMosaic } : null }, total: total,
     rows: lefts.map((c, i) => ({ left: c, right: rights[i], done: false })),
     sel: null, bad: null, lock: false, matched: 0, mistakes: 0, combo: 0, bestCombo: 0,
     accMs: 0, startedAt: null, status: 'playing', token: 0, newBest: false, solved: []
   };
-  trainState = { units: mUnits.slice(), mode: 'match', preset: cfg.preset };
+  trainState = { units: mUnits.slice(), themeId: mTheme, mode: 'match', preset: cfg.preset };
   player = null; playerSummary = null; test = null; testResult = null; testSetupOpen = false; sort = null;
   resetSessionTimers();
   if (screen === 'train' && location.hash === '#train') render(); else go('train');
@@ -2756,9 +2878,13 @@ function completeMatch() {
   const best = S.matchBest[match.total];
   match.newBest = !best || match.accMs < best;
   if (match.newBest) S.matchBest[match.total] = match.accMs;
-  S.trainings = (S.trainings || 0) + 1;
-  if (match.mistakes === 0 && match.total >= 4) S.perfect = (S.perfect || 0) + 1;
-  addXp(8); save(); sfx('done'); renderMatch();
+  /* In "Микс" the mosaic is just the warm-up stage; XP and the training counter are added at the end of the whole mix. */
+  if (!(match.cfg && match.cfg.mixStage)) {
+    S.trainings = (S.trainings || 0) + 1;
+    if (match.mistakes === 0 && match.total >= 4) S.perfect = (S.perfect || 0) + 1;
+    addXp(8);
+  }
+  save(); sfx('done'); renderMatch();
 }
 /* FLIP: after the state changed and the board was re-rendered, slide each right-column tile
    from its old screen position to the new one (the translation visibly travels to its word,
@@ -2862,18 +2988,24 @@ function renderMatch() {
     '<div class="mrow' + (row.done ? ' is-done' : '') + (row.fresh ? ' is-fresh' : '') + '">' + matchTileHtml(row, 'L', r) + matchTileHtml(row, 'R', r) + '</div>').join('') + '</div>';
   let done = '';
   if (match.status === 'done') {
-    done = '<div class="match-done"><div class="big">🎉</div><h3>Мозаика собрана!</h3><p>' + (match.newBest ? 'Новое лучшее время! ' : '') + (match.mistakes === 0 ? 'Без единой ошибки — отлично!' : 'Ошибки не страшны — в следующий раз получится быстрее.') + ' В следующем раунде будут новые слова.' + '</p>' +
+    const mixStage = !!(match.cfg && match.cfg.mixStage);
+    const tail = mixStage ? ' Дальше — задания микса: выбор слова, «Напиши слово», «Произнеси слово» и другие.' : ' В следующем раунде будут новые слова.';
+    const third = mixStage ? '<div class="sum-box"><b>1 / 2</b><span>этап микса</span></div>' : '<div class="sum-box"><b>+' + 8 + '</b><span>XP</span></div>';
+    const btns = mixStage
+      ? '<button type="button" class="btn primary lg" data-act="mix-next">Дальше →</button><button type="button" class="btn ghost" data-act="match-quit">К тренировке</button>'
+      : '<button type="button" class="btn primary lg" data-act="match-new">Ещё раунд →</button><button type="button" class="btn ghost" data-act="match-quit">К тренировке</button><a class="btn ghost" href="#path">На главную</a>';
+    done = '<div class="match-done"><div class="big">🎉</div><h3>Мозаика собрана!</h3><p>' + (match.newBest ? 'Новое лучшее время! ' : '') + (match.mistakes === 0 ? 'Без единой ошибки — отлично!' : 'Ошибки не страшны — в следующий раз получится быстрее.') + tail + '</p>' +
       '<div class="sum-grid">' +
         '<div class="sum-box"><b>' + mmss(match.accMs) + '</b><span>время</span></div>' +
         '<div class="sum-box"><b>' + match.mistakes + '</b><span>' + plural(match.mistakes, ['ошибка', 'ошибки', 'ошибок']) + '</span></div>' +
-        '<div class="sum-box"><b>+' + 8 + '</b><span>XP</span></div>' +
+        third +
       '</div>' +
-      '<div class="setup-actions"><button type="button" class="btn primary lg" data-act="match-new">Ещё раунд →</button><button type="button" class="btn ghost" data-act="match-quit">К тренировке</button><a class="btn ghost" href="#path">На главную</a></div></div>';
+      '<div class="setup-actions">' + btns + '</div></div>';
   }
   main.innerHTML = '<div class="match-wrap">' +
     '<div class="sess-top">' +
       '<button type="button" class="sess-x" data-act="match-quit" aria-label="Выйти из мозаики" title="Выйти">✕</button>' +
-      '<div class="match-title">🧩 Мозаика <span class="muted">· ' + esc(unitsLabel(match.cfg.units)) + '</span></div>' +
+      '<div class="match-title">🧩 Мозаика <span class="muted">· ' + esc(cfgLabel(match.cfg)) + '</span></div>' +
       '<div class="match-pills"><span class="mpill hot">⏱ <b id="matchTimer">' + timerText + '</b></span><span class="mpill">Пары <b>' + match.matched + '/' + match.total + '</b></span><span class="mpill">Ошибки <b>' + match.mistakes + '</b></span>' + (best ? '<span class="mpill rec">Рекорд <b>' + mmss(best) + '</b></span>' : '') + '</div>' +
     '</div>' + done + board +
     (match.status === 'done' ? '' : '<div class="study-foot">Найди пару для каждой английской плитки слева: перевод сам переедет в строку к своему слову. Ошибки не меняют расписание слов, но идут в статистику дня.</div>') +
@@ -3063,10 +3195,11 @@ const MODES = [
   { id: 'l-er', name: 'На слух', desc: 'Послушай и выбери слово', ico: '🎧' },
   { id: 'spell', name: 'Напиши слово', desc: 'По-английски', ico: '⌨️' },
   { id: 'speak', name: 'Произнеси слово', desc: '5 секунд — скажи вслух', ico: '🗣️' },
-  { id: 'mix', name: 'Микс', desc: 'Все режимы по кругу', ico: '🎲' },
+  { id: 'mix', name: 'Микс', desc: 'Мозаика и все задания по кругу', ico: '🎲' },
 ];
-function selectTrainingCards(units, mode, preset) {
-  let pool = trainingPool(units);
+function selectTrainingCards(units, mode, preset) { return selectFromPool(trainingPool(units), mode, preset); }
+function selectFromPool(pool, mode, preset) {
+  pool = pool || [];
   if (mode === 'spell') pool = pool.filter(c => c.typeable);
   if (mode === 'l-er') pool = pool.filter(c => canListenNow(c));
   const seenC = c => stageOf(c) > 0;
@@ -3125,7 +3258,7 @@ function renderTrainSetup() {
       previewText = pairs + ' ' + plural(pairs, ['пара', 'пары', 'пар']) + ' за раунд · ' + esc(unitsLabel(units)) + ' · в «Ещё раунд» — новые слова';
     } else {
       const est = trainingItemEstimate(cards);
-      previewText = pluralWord(cards.length, 'слово', 'слова', 'слов') + ' · ' + esc(unitsLabel(units)) + ' · ' + est + ' ' + plural(est, ['задание', 'задания', 'заданий']) + ' примерно';
+      previewText = pluralWord(cards.length, 'слово', 'слова', 'слов') + ' · ' + esc(unitsLabel(units)) + ' · ' + (mode === 'mix' ? 'Мозаика (6 пар) + ' : '') + est + ' ' + plural(est, ['задание', 'задания', 'заданий']) + ' примерно';
     }
     previewHtml = hint ? '<div class="tr-hint">' + esc(hint) + '</div>' : '<div class="tr-preview">' + previewText + '</div>';
   }
@@ -3159,6 +3292,7 @@ function renderTrainSetup() {
         previewHtml +
       '</div>' +
     '</section>' +
+    themesTrainHtml() +
     '<div class="tr-extra">' +
       '<section class="card tr-test-card"><div class="tr-extra-ico">📝</div><div class="tr-extra-text"><h3>Тест</h3><p>Проверь себя без подсказок: выбор, письмо, аудио. В конце — разбор ошибок.</p></div><button type="button" class="btn teal" data-act="open-test">Настроить тест</button></section>' +
       '<section class="card how-card"><h3>Как работает рециркуляция</h3><div class="how-chain"><span>учим</span><i>→</i><span>1 д.</span><i>→</i><span>3 д.</span><i>→</i><span>7 д.</span><i>→</i><span>14 д.</span><i>→</i><span>30 д.</span><i>→</i><span>60 д.</span><i>→</i><span>120 д.</span><i>→</i><span>240 д.</span></div>' +
@@ -3426,7 +3560,7 @@ function renderWords() {
   const sorts = [['unit', 'По разделам'], ['alpha', 'По алфавиту A–Z'], ['due', 'Сначала к повторению']];
   const sortHtml = sorts.map(o => '<option value="' + o[0] + '"' + (wordsState.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('');
   main.innerHTML = '<div class="page words-page anim-in">' +
-    '<div class="page-head"><div><h2>Словарь</h2><p>Все слова и фразы курса. Ищи, фильтруй, отмечай избранное и смотри, когда слово вернётся в следующий раз.</p></div></div>' +
+    '<div class="page-head"><div><h2>Словарь</h2><p>Все слова и фразы курса. Ищи, фильтруй, отмечай избранное и смотри, когда слово вернётся в следующий раз.</p></div><button type="button" class="btn primary sm" data-act="open-add-word">＋ Добавить слово</button></div>' +
     '<div class="card words-tools">' +
       '<div class="words-row">' +
         '<div class="search-wrap">' + ICO.search + '<input id="wordsSearch" class="search-input" type="search" placeholder="Поиск по слову, переводу или примеру…" value="' + esc(wordsState.q) + '" aria-label="Поиск по словарю" autocomplete="off">' +
@@ -3436,6 +3570,7 @@ function renderWords() {
       '</div>' +
       '<div class="fchips" id="wordsChips"></div>' +
     '</div>' +
+    themesTrainHtml() +
     '<div id="wordsListWrap"></div>' +
     '</div>';
   renderWordsList();
@@ -3479,7 +3614,7 @@ function renderWordsList() {
             '<span class="wmain-text">' +
               '<span class="wterm">' + esc(c.t) + '</span>' +
               '<span class="wtr">' + esc(c.r) + '</span>' +
-              '<span class="wmeta"><span class="wtag">Раздел ' + c.u + ' · ' + esc(T.en) + '</span><span class="wtag">' + esc(c.sec) + '</span>' +
+              '<span class="wmeta"><span class="wtag">Раздел ' + c.u + ' · ' + esc(T.en) + '</span><span class="wtag">' + esc(c.sec) + '</span>' + (c.theme ? '<span class="wtag wtag-theme">🏷️ ' + esc(themeName(c.theme)) + '</span>' : '') +
                 '<span class="status-chip s-' + st + '">' + STATUS_LABEL[st] + '</span><span class="wnext">Повтор: ' + fmtDue(cs) + '</span></span>' +
             '</span>' +
             (c.img ? '<img class="wthumb" src="' + esc(c.img) + '" alt="" width="56" height="56" loading="lazy">' : '') +
@@ -3493,7 +3628,7 @@ function renderWordsList() {
             (c.ex ? '<div class="dex"><b>Пример</b><span class="dex-en">' + esc(c.ex.en) + '</span><span class="dex-ru">' + esc(c.ex.ru) + '</span></div>' : '') +
           '</div>' : '') +
           '<div class="wdetail-row"><span class="stage-dots" title="Ступень круга: чем больше точек, тем реже слово возвращается">' + dots + '<small>' + (stage === 0 ? 'новое — ещё не в круге' : 'ступень ' + stage + ' из 8' + (stage >= MASTER_STAGE ? ' · освоено' : '')) + '</small></span>' +
-          '<button type="button" class="link-btn" data-act="word-reset" data-id="' + esc(c.i) + '" title="Слово снова станет новым">Сбросить прогресс слова</button></div>' +
+          '<span class="wdetail-acts"><button type="button" class="link-btn" data-act="word-reset" data-id="' + esc(c.i) + '" title="Слово снова станет новым">Сбросить прогресс слова</button>' + (c.custom ? '<button type="button" class="link-btn danger-text" data-act="word-delete" data-id="' + esc(c.i) + '">Удалить слово</button>' : '') + '</span></div>' +
         '</div>' +
       '</div>';
     }).join('') + '</div>';
@@ -3629,13 +3764,124 @@ function openMoreTraining(cfg) {
   if (!cfg) return;
   const units = cfgUnits(cfg);
   const mode = (cfg.mode === 'sort' || cfg.mode === 'match') ? 'mix' : cfg.mode;
-  const base = { units: units, mode: mode, preset: cfg.preset };
-  modalDraft = { mode: 'more-training', cfg: base, newCount: selectTrainingCards(units, mode, 'new').length, revCount: selectTrainingCards(units, mode, 'review').length };
+  const base = { units: units, themeId: cfg.themeId || null, mode: mode, preset: cfg.preset };
+  const pool = trainingPoolForCfg(base);
+  modalDraft = { mode: 'more-training', cfg: base, newCount: selectFromPool(pool, mode, 'new').length, revCount: selectFromPool(pool, mode, 'review').length };
   renderModal(); showModal(); $('#modal').scrollTop = 0;
 }
 function openSectionDone(sum) {
   modalDraft = { mode: 'section-done', units: normUnits(sum.finishedUnits) };
   renderModal(); showModal(); $('#modal').scrollTop = 0;
+}
+function openAddWord() {
+  addWordImage = '';
+  modalDraft = { mode: 'add-word' };
+  renderModal(); showModal(); $('#modal').scrollTop = 0;
+  setTimeout(function () { const el = $('#awEn'); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } }, 60);
+}
+function awSetErr(msg) { const el = $('#modalErr'); if (el) el.textContent = msg || ''; }
+function awUpdateImageUi() {
+  const box = $('#awImgBox'); if (!box) return;
+  box.innerHTML = addWordImage ? '<img src="' + esc(addWordImage) + '" alt="">' : '<span class="aw-img-empty">Нет картинки</span>';
+  const rm = $('#awRemoveImg'); if (rm) rm.hidden = !addWordImage;
+}
+function awReadImage(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type || '')) { awSetErr('Выбери файл-картинку.'); return; }
+  if (file.size > 15 * 1024 * 1024) { awSetErr('Картинка слишком большая (больше 15 МБ).'); return; }
+  const reader = new FileReader();
+  reader.onload = function () {
+    const img = new Image();
+    img.onload = function () {
+      const SZ = 360;
+      const cv = document.createElement('canvas'); cv.width = SZ; cv.height = SZ;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, SZ, SZ);
+      const w = img.width, h = img.height, side = Math.min(w, h);
+      try { ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, SZ, SZ); } catch (e) {}
+      let out = '';
+      try { out = cv.toDataURL('image/jpeg', 0.82); } catch (e) { out = String(reader.result); }
+      addWordImage = out; awSetErr(''); awUpdateImageUi();
+    };
+    img.onerror = function () { awSetErr('Не получилось открыть картинку.'); };
+    img.src = String(reader.result);
+  };
+  reader.onerror = function () { awSetErr('Не удалось прочитать файл.'); };
+  reader.readAsDataURL(file);
+}
+function awSaveWord() {
+  const enEl = $('#awEn'), ruEl = $('#awRu'), unitEl = $('#awUnit'), themeEl = $('#awTheme'), themeNewEl = $('#awThemeNew');
+  const t = enEl ? enEl.value.trim().replace(/\s+/g, ' ') : '';
+  const r = ruEl ? ruEl.value.trim().replace(/\s+/g, ' ') : '';
+  const u = unitEl ? +unitEl.value : 0;
+  if (!t) { awSetErr('Напиши слово или фразу по-английски.'); if (enEl) enEl.focus(); return; }
+  if (!r) { awSetErr('Напиши перевод по-русски.'); if (ruEl) ruEl.focus(); return; }
+  if (!TOPIC_BY_N[u]) { awSetErr('Выбери раздел.'); if (unitEl) unitEl.focus(); return; }
+  const normT = normalizeEn(t);
+  if (normT && CARDS.some(c => c.u === u && normalizeEn(c.t) === normT)) { awSetErr('Такое слово уже есть в выбранном разделе.'); if (enEl) enEl.focus(); return; }
+  let themeId = themeEl ? themeEl.value : '';
+  let createdTheme = null;
+  if (themeId === '__new__') {
+    const nm = themeNewEl ? themeNewEl.value.trim().replace(/\s+/g, ' ') : '';
+    if (!nm) { awSetErr('Напиши название новой темы или выбери «Без темы».'); if (themeNewEl) themeNewEl.focus(); return; }
+    if (nm.length > 60) { awSetErr('Название темы слишком длинное (до 60 символов).'); return; }
+    const existing = (S.themes || []).find(th => th.name.toLowerCase() === nm.toLowerCase());
+    if (existing) themeId = existing.id;
+    else {
+      themeId = 't-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      if (!S.themes) S.themes = [];
+      S.themes.push({ id: themeId, name: nm }); createdTheme = themeId;
+    }
+  } else if (themeId && !themeById(themeId)) themeId = '';
+  let id = 'x-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  while (CARD_BY_ID[id]) id = 'x-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const words = t.split(/\s+/).length;
+  const isPhrase = words >= 4 || /[.?!]/.test(t) || t.indexOf('...') !== -1 || t.indexOf('/') !== -1 || t.indexOf('&') !== -1;
+  const rec = { i: id, u: u, t: t, r: r, img: addWordImage || '', theme: themeId || '', k: isPhrase ? 'p' : 'w', ts: Date.now() };
+  if (!S.customCards) S.customCards = [];
+  S.customCards.push(rec);
+  if (!save()) {
+    S.customCards.pop();
+    if (createdTheme) S.themes = (S.themes || []).filter(th => th.id !== createdTheme);
+    applyCustomCards();
+    awSetErr('Не удалось сохранить слово: в браузере мало места. Попробуй картинку поменьше.');
+    return;
+  }
+  applyCustomCards();
+  addWordImage = '';
+  closeModal();
+  if (screen === 'words') renderWords(); else render();
+  toast('Слово добавлено в словарь');
+}
+function deleteCustomWord(id) {
+  const c = CARD_BY_ID[id]; if (!c || !c.custom) return;
+  confirmModal({
+    title: 'Удалить своё слово?',
+    text: '«' + c.t + '» — ' + c.r + ' исчезнет из словаря и тренировок. Прогресс по нему тоже удалится.',
+    okLabel: 'Удалить', cancelLabel: 'Отмена', danger: true,
+    onOk: function () {
+      S.customCards = (S.customCards || []).filter(x => x.i !== id);
+      if (S.cards) delete S.cards[id];
+      if (S.fav) delete S.fav[id];
+      const th = c.theme || '';
+      if (th && !S.customCards.some(x => x.theme === th)) S.themes = (S.themes || []).filter(x => x.id !== th);
+      applyCustomCards(); save();
+      if (screen === 'words') renderWords(); else render();
+      toast('Слово удалено');
+    }
+  });
+}
+function themesTrainHtml() {
+  const themes = S.themes || [];
+  const rows = themes.map(function (th) {
+    const n = CARDS.filter(c => c.theme === th.id).length;
+    if (!n) return '';
+    return '<div class="theme-row"><span class="theme-ico" aria-hidden="true">🏷️</span><div class="theme-main"><b>' + esc(th.name) + '</b><small>' + n + ' ' + plural(n, ['слово', 'слова', 'слов']) + '</small></div><button type="button" class="btn teal sm" data-act="theme-train" data-id="' + esc(th.id) + '">Тренировать тему →</button></div>';
+  }).join('');
+  if (!rows) return '';
+  const activeThemes = themes.filter(th => CARDS.some(c => c.theme === th.id)).length;
+  const allBtn = activeThemes > 1 ? '<button type="button" class="btn ghost sm" data-act="theme-train" data-id="__all__">Тренировать все темы</button>' : '';
+  return '<section class="card themes-card"><div class="card-head"><div><h3>Мои темы</h3><p>Свои слова по темам — можно тренировать только выбранную тему.</p></div>' + allBtn + '</div><div class="theme-list">' + rows + '</div></section>';
 }
 function unitPickHtml(d) {
   return UNITS_PICK.map(t => {
@@ -3660,13 +3906,12 @@ function renderModal() {
     card.innerHTML = html; modal.scrollTop = sc; return;
   }
   if (d.mode === 'more-training') {
-    const us = normUnits(d.cfg && d.cfg.units);
     const newN = d.newCount || 0, revN = d.revCount || 0;
     const opt = function (v, ico, title, sub, n) {
       return '<button type="button" class="more-opt" data-act="more-train" data-v="' + v + '"' + (n > 0 ? '' : ' disabled') + '>' +
         '<span class="mo-ico" aria-hidden="true">' + ico + '</span><span class="mo-text"><b>' + title + '</b><small>' + (n > 0 ? sub + ' · ' + n + ' ' + plural(n, ['слово', 'слова', 'слов']) : 'пока пусто') + '</small></span></button>';
     };
-    card.innerHTML = '<div class="modal-head"><div><h2 id="modalTitle">Ещё тренировка</h2><p>' + esc(unitsLabel(us)) + ' — выбери, что тренировать</p></div><button type="button" class="modal-close" data-act="modal-close" aria-label="Закрыть">✕</button></div>' +
+    card.innerHTML = '<div class="modal-head"><div><h2 id="modalTitle">Ещё тренировка</h2><p>' + esc(cfgLabel(d.cfg)) + ' — выбери, что тренировать</p></div><button type="button" class="modal-close" data-act="modal-close" aria-label="Закрыть">✕</button></div>' +
       '<div class="modal-body more-body">' + opt('new', '✨', 'Новые слова', 'Новые слова', newN) + opt('review', '🔁', 'Повторение', 'Повторение', revN) + '</div>' +
       '<div class="modal-foot"><span class="modal-err" id="modalErr"></span><button type="button" class="btn ghost" data-act="modal-close">Отмена</button></div>';
     modal.scrollTop = sc; return;
@@ -3684,6 +3929,22 @@ function renderModal() {
       '</div>' +
       '<div class="modal-foot"><span class="modal-err" id="modalErr"></span><button type="button" class="btn ghost" data-act="modal-close">Остаться здесь</button></div>';
     modal.scrollTop = sc; return;
+  }
+  if (d.mode === 'add-word') {
+    const unitOpts = '<option value="">— выбери раздел —</option>' + TOPICS.map(t => '<option value="' + t.n + '">' + esc(t.n + ' · ' + t.en + ' — ' + t.ru) + '</option>').join('');
+    const themeOpts = '<option value="">— Без темы —</option>' + (S.themes || []).map(th => '<option value="' + esc(th.id) + '">' + esc(th.name) + '</option>').join('') + '<option value="__new__">＋ Новая тема…</option>';
+    card.innerHTML = '<div class="modal-head"><div><h2 id="modalTitle">Добавить слово</h2><p>Слово или фраза появится в словаре и в выбранном разделе; по желанию добавь картинку и тему.</p></div><button type="button" class="modal-close" data-act="modal-close" aria-label="Закрыть">✕</button></div>' +
+      '<div class="modal-body add-word-body">' +
+        '<div class="field"><label for="awEn">Слово или фраза (по-английски)</label><input id="awEn" class="aw-input" type="text" placeholder="Например, apple или have a break" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>' +
+        '<div class="field"><label for="awRu">Перевод (по-русски)</label><input id="awRu" class="aw-input" type="text" placeholder="Например, яблоко" autocomplete="off"></div>' +
+        '<div class="field"><span class="field-label">Картинка (необязательно)</span><div class="aw-img-row"><div class="aw-img-box" id="awImgBox"><span class="aw-img-empty">Нет картинки</span></div><div class="aw-img-actions"><input type="file" id="awImgInput" accept="image/*" hidden><button type="button" class="btn ghost sm" data-act="aw-pick-img">Выбрать картинку</button><button type="button" class="btn ghost sm" data-act="aw-remove-img" id="awRemoveImg" hidden>Убрать</button><div class="aw-hint">Фото с устройства сохранится в приложении (квадрат 360×360).</div></div></div></div>' +
+        '<div class="field"><label for="awUnit">Раздел (обязательно)</label><select id="awUnit" class="select">' + unitOpts + '</select></div>' +
+        '<div class="field"><label for="awTheme">Тема (необязательно)</label><select id="awTheme" class="select">' + themeOpts + '</select><div id="awThemeNewWrap" class="aw-new-theme" hidden><input id="awThemeNew" class="aw-input" type="text" placeholder="Название новой темы" maxlength="60" autocomplete="off"></div></div>' +
+      '</div>' +
+      '<div class="modal-foot"><span class="modal-err" id="modalErr"></span><button type="button" class="btn ghost" data-act="modal-close">Отмена</button><button type="button" class="btn primary" data-act="aw-save">Добавить слово</button></div>';
+    modal.scrollTop = sc;
+    awUpdateImageUi();
+    return;
   }
   const picks = unitPickHtml(d);
   const goalBtns = segHtml([[10, '10'], [20, '20'], [30, '30'], [50, '50']], d.goal, 'set-goal');
@@ -3783,7 +4044,7 @@ function importBackupFile(file) {
         okLabel: 'Загрузить', cancelLabel: 'Отмена', danger: true,
         onOk: function () {
           const merged = mergeState(parsed); merged.onboarded = true;
-          S = merged; resetTransient(); stopMatchTimer();
+          S = merged; applyCustomCards(); resetTransient(); stopMatchTimer();
           save(); render(); toast('Копия загружена — прогресс восстановлен');
         }
       });
@@ -3795,6 +4056,7 @@ function importBackupFile(file) {
 function deleteAllProgress() {
   try { localStorage.removeItem(LS_KEY); } catch (e) {}
   S = defaultState();
+  applyCustomCards();
   resetTransient(); stopMatchTimer();
   trainState = { units: [], mode: 'mix', preset: 'review' };
   wordsState = { q: '', unit: 'all', status: 'all', sort: 'unit', limit: 60 };
@@ -3884,6 +4146,14 @@ function startOrToast() {
   }
   startTraining(cfg);
 }
+
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (!t || t.tagName !== 'IMG') return;
+  t.style.display = 'none';
+  const qp = t.closest && t.closest('.qpic');
+  if (qp) qp.style.display = 'none';
+}, true);
 
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-act]');
@@ -3975,7 +4245,7 @@ document.addEventListener('click', (e) => {
     case 'more-train': {
       const v = el.getAttribute('data-v'); const d = modalDraft;
       if (!d || d.mode !== 'more-training' || !d.cfg || (v !== 'new' && v !== 'review')) break;
-      const cfg = { units: d.cfg.units.slice(), mode: d.cfg.mode, preset: v };
+      const cfg = { units: d.cfg.units.slice(), themeId: d.cfg.themeId || null, mode: d.cfg.mode, preset: v };
       closeModal();
       startTraining(cfg);
       break;
@@ -4011,10 +4281,28 @@ document.addEventListener('click', (e) => {
     case 'tr-mode': { const v = el.getAttribute('data-v'); if (trainState.mode !== v) { trainState.mode = v; renderTrainSetup(); updateChrome(); } break; }
     case 'tr-start': startOrToast(); break;
     case 'open-test': testResult = null; testSetupOpen = true; render(); window.scrollTo(0, 0); break;
+    case 'open-add-word': openAddWord(); break;
+    case 'aw-pick-img': { const fi = $('#awImgInput'); if (fi) { fi.value = ''; fi.click(); } break; }
+    case 'aw-remove-img': { addWordImage = ''; awSetErr(''); awUpdateImageUi(); break; }
+    case 'aw-save': awSaveWord(); break;
+    case 'word-delete': deleteCustomWord(id); break;
+    case 'theme-train': {
+      const th = el.getAttribute('data-id'); if (!th) break;
+      if (!themePool(th).length) { toast('В этой теме пока нет слов'); break; }
+      startTraining({ themeId: th, mode: 'mix', preset: 'all' });
+      break;
+    }
 
     /* ---- match ---- */
     case 'match-pick': matchPick(el.getAttribute('data-side'), +el.getAttribute('data-row')); break;
     case 'match-new': if (match) { const cfg = match.cfg; match = null; startMatchSession(cfg); } break;
+    case 'mix-next': {
+      if (!match) break;
+      const nx = match.cfg && match.cfg.next;
+      match = null; stopMatchTimer();
+      if (nx) startTraining(nx); else render();
+      break;
+    }
     case 'match-quit': matchTryQuit(); break;
 
     /* ---- sort ---- */
@@ -4066,6 +4354,12 @@ document.addEventListener('change', (e) => {
   if (t.name === 'ttype') { testCfg.types[t.value] = t.checked; return; }
   if (t.id === 'wordsUnit') { wordsState.unit = t.value; wordsState.limit = 60; renderWordsList(); return; }
   if (t.id === 'wordsSort') { wordsState.sort = t.value; wordsState.limit = 60; renderWordsList(); return; }
+  if (t.id === 'awImgInput') { awReadImage(t.files && t.files[0]); return; }
+  if (t.id === 'awTheme') {
+    const wrap = $('#awThemeNewWrap'); if (wrap) wrap.hidden = t.value !== '__new__';
+    if (t.value === '__new__') { const inp = $('#awThemeNew'); if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) {} } }
+    return;
+  }
   if (t.id === 'importFile') { importBackupFile(t.files && t.files[0]); return; }
 });
 
